@@ -15,7 +15,7 @@
 // (the program creates the directory when it does not exist yet):
 //   MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { copyFileSync, mkdirSync, statSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 // The output directory is created when it does not exist yet, so the program
@@ -28,4 +28,17 @@ copyFileSync(src, dest);
 // Verify the copy landed whole: a truncated write must fail loudly, not silently.
 if (statSync(src).size !== statSync(dest).size) {
   throw new Error(`entry.png copy incomplete: ${statSync(dest).size} of ${statSync(src).size} bytes`);
+}
+// Verify the copied file is really the 1024x1024 PNG the gate expects: check
+// the PNG signature and the IHDR width/height, so a corrupt or swapped file
+// fails here instead of reaching the judge.
+const head = readFileSync(dest).subarray(0, 33);
+const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+if (!head.subarray(0, 8).equals(pngSignature) || head.toString('ascii', 12, 16) !== 'IHDR') {
+  throw new Error('entry.png is not a PNG file');
+}
+const width = head.readUInt32BE(16);
+const height = head.readUInt32BE(20);
+if (width !== 1024 || height !== 1024) {
+  throw new Error(`entry.png is ${width}x${height}, expected 1024x1024`);
 }
